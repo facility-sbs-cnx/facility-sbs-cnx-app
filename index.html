@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Facility Ops</title>
+    <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        body { font-family: sans-serif; text-align: center; padding: 20px; background-color: #f4f7f6; }
+        .btn { display: block; width: 100%; padding: 15px; margin: 15px 0; font-size: 18px; color: white; border: none; border-radius: 8px; cursor: pointer; }
+        .btn-checkin { background-color: #4CAF50; }
+        .btn-scan { background-color: #2196F3; }
+        #reader { width: 100%; max-width: 400px; margin: 0 auto; display: none; }
+        #status { margin-top: 20px; font-weight: bold; color: #333; }
+    </style>
+</head>
+<body>
+
+    <h2>Facility Ops App</h2>
+    <p id="userGreeting">Loading your profile...</p>
+
+    <button class="btn btn-checkin" onclick="sendData('Check-In', 'Main Gate')">📍 Tap to Check-In</button>
+    <button class="btn btn-scan" onclick="startScanner()">📷 Scan Patrol QR</button>
+
+    <div id="reader"></div>
+    <p id="status"></p>
+
+    <script>
+        // --- 🔴 IMPORTANT: PASTE YOUR LINKS HERE 🔴 ---
+        const LIFF_ID = "YOUR_LIFF_ID_HERE"; 
+        const WEB_APP_URL = "YOUR_WEB_APP_URL_HERE"; 
+        // ----------------------------------------------
+
+        let userLineId = "Unknown";
+
+        // 1. Initialize LINE App
+        async function main() {
+            await liff.init({ liffId: LIFF_ID });
+            if (liff.isLoggedIn()) {
+                const profile = await liff.getProfile();
+                userLineId = profile.userId;
+                document.getElementById("userGreeting").innerText = "Welcome, " + profile.displayName;
+            } else {
+                liff.login();
+            }
+        }
+        main();
+
+        // 2. Send Data to Google Sheets
+        function sendData(actionType, locationData) {
+            document.getElementById("status").innerText = "Sending...";
+            
+            const payload = {
+                userId: userLineId,
+                role: "Check Directory", // The backend will match this using the directory tab later
+                action: actionType,
+                location: locationData
+            };
+
+            fetch(WEB_APP_URL, {
+                method: 'POST',
+                body: JSON.stringify(payload)
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById("status").innerText = "✅ Success!";
+                setTimeout(() => { document.getElementById("status").innerText = ""; }, 3000);
+            })
+            .catch(error => {
+                document.getElementById("status").innerText = "❌ Error sending data.";
+            });
+        }
+
+        // 3. Open Camera and Scan QR
+        function startScanner() {
+            document.getElementById("reader").style.display = "block";
+            const html5QrCode = new Html5Qrcode("reader");
+            
+            html5QrCode.start(
+                { facingMode: "environment" }, // Uses the back camera
+                { fps: 10, qrbox: { width: 250, height: 250 } },
+                (decodedText) => {
+                    // When it successfully reads a QR code
+                    html5QrCode.stop();
+                    document.getElementById("reader").style.display = "none";
+                    sendData("Patrol Scan", decodedText); // Sends the QR text to Google Sheets
+                },
+                (errorMessage) => {
+                    // Ignore scan errors while looking for a code
+                }
+            ).catch(err => {
+                document.getElementById("status").innerText = "Camera permission denied.";
+            });
+        }
+    </script>
+</body>
+</html>
